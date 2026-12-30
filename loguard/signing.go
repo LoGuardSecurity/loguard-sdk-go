@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-const sdkVersion = "0.1.0"
+const sdkVersion = "0.2.0"
 
 // buildBody serializes the payload to JSON. Key order doesn't need to
 // match byte-for-byte with the Python/Node versions -- what matters is

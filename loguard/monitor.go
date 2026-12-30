@@ -9,13 +9,18 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 )
 
-const defaultBaseURL = "https://loguard.org"
+const defaultBaseURL = "https://api.loguard.org"
 
 // Monitor is the main LoGuard Go SDK client.
 type Monitor struct {
+	deliveryMu     sync.Mutex
+	deliveryQueue  chan EventInput
+	deliveryDone   chan struct{}
+	deliveryClosed bool
 	apiKey         string
 	baseURL        string
 	env            string

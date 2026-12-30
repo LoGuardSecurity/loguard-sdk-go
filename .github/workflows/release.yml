@@ -1,0 +1,54 @@
+# Release: push a tag vX.Y.Z on main. Tests run first; a Go release is the tag itself, so nothing is uploaded.
+# Manual run (workflow_dispatch) does everything except publishing.
+name: Release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  tests:
+    uses: ./.github/workflows/tests.yml
+  check:
+    needs: tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Tag matches the code version and is on main
+        if: github.ref_type == 'tag'
+        run: |
+          version=$(sed -nE 's/^const sdkVersion = .([0-9.]+).$/\1/p' loguard/signing.go)
+          test "v$version" = "$GITHUB_REF_NAME" || { echo "tag $GITHUB_REF_NAME, code v$version"; exit 1; }
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+  verify:
+    needs: check
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: Install the published version like a customer
+        run: |
+          mkdir check && cd check && go mod init check
+          for i in $(seq 20); do go get "github.com/LoGuardSecurity/loguard-sdk-go/loguard@$GITHUB_REF_NAME" && break; sleep 15; done
+          printf 'package main\n\nimport "github.com/LoGuardSecurity/loguard-sdk-go/loguard"\n\nfunc main() { _ = loguard.NewMonitor }\n' > main.go
+          go build ./...
+  github-release:
+    needs: [verify]
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes --title "LoGuard Go SDK $GITHUB_REF_NAME"
